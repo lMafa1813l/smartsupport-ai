@@ -31,6 +31,14 @@ Cargar solo artefactos de confianza mediante `CalibratedTicketClassifier.load` c
 `expected_embedding_model=Settings().embedding_model`. Deben coincidir el modelo y la versión
 de scikit-learn (1.9.1 en la verificación local). Se conserva el umbral guardado.
 
+Ticket 5 completado. `SearchService.from_tickets(tickets, embedder, vector_store)` construye
+ambos índices con el texto de los mismos tickets de entrenamiento o del repositorio inyectado.
+Usar un almacén vectorial vacío. El servicio no abre archivos y rechaza objetos `EvalTicket`
+antes de generar vectores. `search(query, mode="hybrid", k=5)` admite `keyword`, `semantic`
+e `hybrid`. `compare(query, k=5)` devuelve los tres rankings. RRF fusiona los primeros `k`
+de cada lista con constante 60.
+Cada resultado incluye ID, puntuación, rango desde 1 y las posiciones de origen cuando aplican.
+
 ## Verificación local
 
 En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
@@ -38,19 +46,14 @@ En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
 ```powershell
 ruff check .
 ruff format --check .
-pytest -m "not slow" `
-    --deselect=tests/test_data.py::test_curated_distribution_and_pairs `
-    --deselect=tests/test_data.py::test_unique_records_across_and_within_splits `
-    --deselect=tests/test_data.py::test_no_shared_five_word_phrases `
-    --deselect=tests/test_data.py::test_invalid_record_reports_line
+pytest -m "not slow"
 python scripts/train.py
 python scripts/seed_db.py
 ```
 
-En el Ticket 4 pasaron 19 pruebas rápidas, incluidas las 10 del clasificador y el test
-AST del dominio. Se excluyeron ocho casos de prueba que abren el conjunto reservado
-y una prueba lenta. Las exclusiones solo afectan a este comando. En el Ticket 7, ejecutar
-`pytest -m "not slow"` sin exclusiones. La prueba ES/EN (`pytest -m slow`) pasó en el Ticket 3.
+En el Ticket 5 pasaron las 35 pruebas rápidas, incluidas las ocho de búsqueda,
+las de integridad de datos y la de aislamiento AST del dominio. Solo se excluyó
+la prueba lenta ES/EN (`pytest -m slow`), que pasó en el Ticket 3.
 FastEmbed necesitó acceso a Hugging Face para el entrenamiento real en Windows.
 
 `seed_db.py` usa DATABASE_URL (por defecto `sqlite:///./smartsupport.db`) y conserva
@@ -60,9 +63,23 @@ y abrir <http://127.0.0.1:8000/health>.
 
 ## Siguiente paso
 
-Ticket 5, búsqueda híbrida con BM25/RRF. Quedan pendientes los endpoints de tickets
-(Ticket 6) y la evaluación final (Ticket 7). Falta observar GitHub Actions en Ubuntu
-cuando se publique el repositorio.
+Siguen los endpoints de tickets (Ticket 6) y la evaluación final (Ticket 7).
+Falta observar GitHub Actions en Ubuntu cuando se publique el repositorio.
+
+## Pendientes antes/en Ticket 7 (mini-ticket 4b)
+
+1. Imprimir `accuracy` y `macro-F1` en la validación interna agrupada para interpretar
+   la confianza media de 0.54 sobre los 81 tickets sintéticos de validación del Ticket 4.
+2. Revisar si agrupar por `(category, lang, resolution)` separa pares ES/EN del mismo caso base.
+   Agrupar sin `lang` o documentar la limitación.
+3. Elegir el umbral de abstención mediante la curva de cobertura frente a precisión en la
+   validación interna agrupada. Nunca usar `hand_curated_test.jsonl` para elegirlo.
+4. Evaluar un ajuste de la regularización `C` en la validación interna agrupada si el modelo
+   resulta subconfiado.
+5. Reescribir a mano unos 20 ejemplos de `data/eval/hand_curated_test.jsonl` antes de generar
+   las métricas finales.
+
+## Ticket 8
 
 Riesgo abierto para el Ticket 8. Durante el `docker build`, verificar que FastEmbed 0.10
 pueda cargar MiniLM sin red desde una copia local con `cache_dir` o `specific_model_path`.

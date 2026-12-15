@@ -26,3 +26,10 @@ Elegimos `sigmoid` frente a `isotonic` por el riesgo de sobreajuste con pocos da
 `StratifiedGroupKFold` usa el caso base (categoría, idioma y resolución) como grupo.
 Así sus variantes quedan juntas tanto en el chequeo interno como al calibrar cada cabeza.
 Rechazamos el `.joblib` si cambia el modelo de embeddings o la versión de sklearn.
+
+## ADR-005 — Búsqueda léxica y fusión por rangos
+
+Usamos `BM25Okapi` para códigos exactos y RRF (`k=60`) para combinar posiciones.
+Descartamos sumar las puntuaciones de BM25 y coseno porque sus escalas difieren.
+El tokenizador elimina marcas tras NFKD en cualquier idioma. El cambio `ñ → n` une `peña` y `pena`.
+Sin stemming ni filtro de stopwords, BM25 separa flexiones y conserva palabras comunes en ES y EN.
