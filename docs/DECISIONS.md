@@ -33,3 +33,10 @@ Usamos `BM25Okapi` para códigos exactos y RRF (`k=60`) para combinar posiciones
 Descartamos sumar las puntuaciones de BM25 y coseno porque sus escalas difieren.
 El tokenizador elimina marcas tras NFKD en cualquier idioma. El cambio `ñ → n` une `peña` y `pena`.
 Sin stemming ni filtro de stopwords, BM25 separa flexiones y conserva palabras comunes en ES y EN.
+
+## ADR-006 — Triaje bajo demanda y reutilización de resoluciones
+
+La carga perezosa mantiene `/health` operativo. Si falta el modelo, solo clasificar devuelve 503.
+RRF ordena por posición. Para reutilizar la resolución exigimos que el coseno del primer resultado
+híbrido alcance 0,55 (provisional). En otro caso aplicamos el playbook de la categoría.
+Los tickets nuevos con `resolution=None` quedan fuera de ambos índices hasta el Ticket 9.

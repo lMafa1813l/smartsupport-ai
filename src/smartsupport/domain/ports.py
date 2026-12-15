@@ -27,6 +27,10 @@ class Classifier(Protocol):
 class VectorStore(Protocol):
     def add(self, ticket_id: str, vector: Sequence[float]) -> None: ...
 
+    def cosine(self, ticket_id: str, query: Sequence[float]) -> float:
+        """Score one indexed ticket, even outside the semantic top k."""
+        ...
+
     def search(self, query: Sequence[float], k: int) -> list[tuple[str, float]]:
         """Return ticket IDs and cosine scores in descending order."""
         ...

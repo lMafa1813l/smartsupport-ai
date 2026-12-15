@@ -39,6 +39,27 @@ e `hybrid`. `compare(query, k=5)` devuelve los tres rankings. RRF fusiona los pr
 de cada lista con constante 60.
 Cada resultado incluye ID, puntuación, rango desde 1 y las posiciones de origen cuando aplican.
 
+Ticket 6 completado. FastAPI carga cada recurso al primer uso por proceso. Salud y documentación
+funcionan sin base ni modelo. Las consultas de lectura y búsqueda funcionan sin clasificador.
+Si falta `CLASSIFIER_MODEL_PATH` (por defecto `models/classifier.joblib`), ambos POST devuelven
+503 e indican ejecutar `python scripts/train.py`. Ese script escribe en la ruta predeterminada.
+Los errores comparten el contrato `{"error": {"code": "...", "message": "..."}}`.
+
+- `POST /tickets/analyze` recibe `text` y no persiste. El límite de `MAX_TICKET_TEXT_LENGTH`
+  es 2000 por defecto. La categoría, la prioridad, la confianza y la revisión salen del modelo.
+- `POST /tickets` admite además `lang` (`es` por defecto o `en`). Analiza antes de insertar
+  y devuelve 201 con `ticket` y `analysis`. El ID es un UUID y la resolución queda en NULL.
+  El repositorio migra la restricción anterior de SQLite en una transacción (SQLite 3.35+).
+- `GET /tickets?limit=20&offset=0` lista por ID y `GET /tickets/{id}` devuelve el detalle.
+- `GET /search?q=504&mode=hybrid&k=5` y `GET /search/compare?q=504&k=5` comparten los índices.
+  Se construyen una vez con los tickets resueltos de la base. Sembrar antes de la primera
+  búsqueda o análisis. Tras cambiar los datos resueltos, reiniciar el proceso hasta el Ticket 9.
+
+El triaje reutiliza el vector de clasificación para recuperar similares. El primer resultado
+híbrido puede quedar fuera del top 5 semántico. Se obtiene su coseno por ID y se reutiliza su
+resolución si alcanza `SIMILARITY_THRESHOLD` (0,55 provisional). En los demás casos se aplica
+el playbook de la categoría. Queda pendiente validar este umbral con datos internos.
+
 ## Verificación local
 
 En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
@@ -49,21 +70,24 @@ ruff format --check .
 pytest -m "not slow"
 python scripts/train.py
 python scripts/seed_db.py
+uvicorn smartsupport.api.main:app --reload
 ```
 
-En el Ticket 5 pasaron las 35 pruebas rápidas, incluidas las ocho de búsqueda,
-las de integridad de datos y la de aislamiento AST del dominio. Solo se excluyó
-la prueba lenta ES/EN (`pytest -m slow`), que pasó en el Ticket 3.
+En el Ticket 6 pasaron las 50 pruebas rápidas, incluidas las 15 de API, las ocho de búsqueda,
+las de integridad de datos y la de aislamiento AST del dominio. Solo se excluyó la prueba
+lenta ES/EN (`pytest -m slow`), que pasó en el Ticket 3. Para probar solo la API sin red ni
+artefacto entrenado, usar `pytest tests/test_api.py`.
 FastEmbed necesitó acceso a Hugging Face para el entrenamiento real en Windows.
 
 `seed_db.py` usa DATABASE_URL (por defecto `sqlite:///./smartsupport.db`) y conserva
 los IDs existentes. En SQLite temporal insertó 408 registros y luego cero.
-Para probar salud, ejecutar `uvicorn smartsupport.api.main:app --reload`
-y abrir <http://127.0.0.1:8000/health>.
+Abrir <http://127.0.0.1:8000/health> y <http://127.0.0.1:8000/docs> o importar
+`docs/postman_collection.json` en Postman. Al crear un ticket se guarda `ticketId`
+para la consulta de detalle. La variable `baseUrl` apunta a http://127.0.0.1:8000.
 
 ## Siguiente paso
 
-Siguen los endpoints de tickets (Ticket 6) y la evaluación final (Ticket 7).
+Sigue el mini-ticket 4b antes de la evaluación final (Ticket 7).
 Falta observar GitHub Actions en Ubuntu cuando se publique el repositorio.
 
 ## Pendientes antes/en Ticket 7 (mini-ticket 4b)

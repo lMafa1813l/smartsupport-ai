@@ -1,0 +1,228 @@
+{
+  "info": {
+    "name": "SmartSupport AI",
+    "description": "Ejecuta las solicitudes en orden para consultar el ticket recién creado.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "ticketId",
+      "value": "S001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Salud",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Analizar sin guardar",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Error 504 al conectar con la API\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/tickets/analyze"
+      }
+    },
+    {
+      "name": "Crear ticket abierto",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"Error 504 al conectar con la API\",\n  \"lang\": \"es\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/tickets"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "    pm.collectionVariables.set(\"ticketId\", pm.response.json().ticket.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listar tickets",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/tickets?limit=20&offset=0",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "tickets"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "20"
+            },
+            {
+              "key": "offset",
+              "value": "0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Consultar ticket",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tickets/{{ticketId}}"
+      }
+    },
+    {
+      "name": "Buscar (keyword)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/search?q=Error%20504&mode=keyword&k=5",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "Error 504"
+            },
+            {
+              "key": "mode",
+              "value": "keyword"
+            },
+            {
+              "key": "k",
+              "value": "5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Buscar (semantic)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/search?q=Error%20504&mode=semantic&k=5",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "Error 504"
+            },
+            {
+              "key": "mode",
+              "value": "semantic"
+            },
+            {
+              "key": "k",
+              "value": "5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Buscar (hybrid)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/search?q=Error%20504&mode=hybrid&k=5",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "Error 504"
+            },
+            {
+              "key": "mode",
+              "value": "hybrid"
+            },
+            {
+              "key": "k",
+              "value": "5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Comparar los tres rankings",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/search/compare?q=Error%20504&k=5",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "search",
+            "compare"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "Error 504"
+            },
+            {
+              "key": "k",
+              "value": "5"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

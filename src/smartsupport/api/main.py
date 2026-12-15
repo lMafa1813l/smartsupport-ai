@@ -2,40 +2,19 @@
 
 from importlib.metadata import version
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from starlette.exceptions import HTTPException
+from fastapi import FastAPI
 
+from smartsupport.api.errors import register_error_handlers
+from smartsupport.api.routers import search, tickets
+from smartsupport.api.schemas import ErrorResponse
 from smartsupport.config import Settings
 
 app = FastAPI(title=Settings().app_name, version=version("smartsupport"))
-
-
-def error_response(status: int, code: str, message: str) -> JSONResponse:
-    """Construye el cuerpo común de los errores."""
-    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
-
-
-@app.exception_handler(HTTPException)
-async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
-    """Conserva el estado y las cabeceras del error HTTP."""
-    response = error_response(exc.status_code, f"http_{exc.status_code}", str(exc.detail))
-    if exc.headers:
-        response.headers.update(exc.headers)
-    return response
-
-
-@app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """Evita devolver los datos de entrada."""
-    return error_response(422, "validation_error", "Invalid request")
-
-
-@app.exception_handler(Exception)
-async def internal_error(request: Request, exc: Exception) -> JSONResponse:
-    """Oculta detalles internos al cliente."""
-    return error_response(500, "internal_error", "Internal server error")
+register_error_handlers(app)
+for router in (tickets.router, search.router):
+    app.include_router(
+        router, responses={422: {"model": ErrorResponse}, 500: {"model": ErrorResponse}}
+    )
 
 
 @app.get("/health")

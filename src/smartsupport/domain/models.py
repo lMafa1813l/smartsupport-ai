@@ -12,7 +12,7 @@ Language = Literal["es", "en"]
 
 
 class Ticket(BaseModel):
-    """A resolved support example."""
+    """A support ticket, optionally resolved."""
 
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
@@ -21,7 +21,7 @@ class Ticket(BaseModel):
     lang: Language
     category: Category
     priority: Priority
-    resolution: str = Field(min_length=1)
+    resolution: str | None = Field(default=None, min_length=1)
 
 
 class SimilarTicket(BaseModel):

@@ -28,6 +28,10 @@ class NumpyVectorStore:
         """Insert or replace a ticket vector."""
         self._vectors[ticket_id] = self._normalize(vector)
 
+    def cosine(self, ticket_id: str, query: Sequence[float]) -> float:
+        """Compare a query to a stored unit vector without ranking the corpus again."""
+        return float(np.clip(self._vectors[ticket_id] @ self._normalize(query), -1, 1))
+
     def search(self, query: Sequence[float], k: int) -> list[tuple[str, float]]:
         """Rank by cosine similarity, clipping floating point roundoff."""
         if k < 0:

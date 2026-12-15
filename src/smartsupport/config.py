@@ -1,5 +1,7 @@
 """Configuración de la aplicación."""
 
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,4 +15,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./smartsupport.db"
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     confidence_threshold: float = Field(default=0.60, ge=0, le=1)
+    similarity_threshold: float = Field(default=0.55, ge=-1, le=1)
+    max_ticket_text_length: int = Field(default=2000, gt=0)
+    classifier_model_path: Path = Path("models/classifier.joblib")
     random_seed: int = 42
