@@ -19,3 +19,10 @@ que la categoría determine la urgencia y poder evaluar ambas tareas por separad
 Usamos Protocol para sustituir adaptadores en pruebas sin herencia ni dependencias de infraestructura.
 FastEmbed carga ONNX bajo demanda y evita instalar PyTorch para inferencia multilingüe en CPU.
 SQLite simplifica la ejecución local y SQLAlchemy aísla el SQL en el repositorio, fuera del dominio.
+
+## ADR-004 — Calibración, casos base y compatibilidad del clasificador
+
+Elegimos `sigmoid` frente a `isotonic` por el riesgo de sobreajuste con pocos datos por pliegue.
+`StratifiedGroupKFold` usa el caso base (categoría, idioma y resolución) como grupo.
+Así sus variantes quedan juntas tanto en el chequeo interno como al calibrar cada cabeza.
+Rechazamos el `.joblib` si cambia el modelo de embeddings o la versión de sklearn.

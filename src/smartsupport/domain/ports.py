@@ -1,13 +1,27 @@
 """Structural contracts for inference, retrieval and persistence."""
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
-from .models import Ticket
+from .models import Category, Priority, Ticket
 
 
 class Embedder(Protocol):
     def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+class Classification(NamedTuple):
+    """Calibrated predictions for a single ticket."""
+
+    category: Category
+    confidence: float
+    priority: Priority
+    priority_confidence: float
+    needs_human_review: bool
+
+
+class Classifier(Protocol):
+    def predict(self, embedding: Sequence[float]) -> Classification: ...
 
 
 class VectorStore(Protocol):
