@@ -13,3 +13,9 @@ Generamos entrenamiento con semilla 42 y reservamos 80 consultas redactadas por 
 Descartamos dividir al azar las variantes porque compartirían frases entre ambos conjuntos.
 Cada síntoma cubre las cuatro prioridades con señales explícitas de impacto para evitar
 que la categoría determine la urgencia y poder evaluar ambas tareas por separado.
+
+## ADR-003 — Puertos, inferencia y persistencia
+
+Usamos Protocol para sustituir adaptadores en pruebas sin herencia ni dependencias de infraestructura.
+FastEmbed carga ONNX bajo demanda y evita instalar PyTorch para inferencia multilingüe en CPU.
+SQLite simplifica la ejecución local y SQLAlchemy aísla el SQL en el repositorio, fuera del dominio.

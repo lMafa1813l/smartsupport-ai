@@ -1,28 +1,13 @@
 """Validated JSONL records for training and held-out evaluation."""
 
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 
-Category = Literal[
-    "Account Access", "Billing", "Bug Report", "Performance", "Integration/API", "Feature Request"
-]
-Priority = Literal["Low", "Medium", "High", "Critical"]
-Language = Literal["es", "en"]
+from smartsupport.domain.models import Category, Language, Priority, Ticket
 
-
-class Ticket(BaseModel):
-    """A resolved support example."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
-
-    id: str = Field(min_length=1)
-    text: str = Field(min_length=1)
-    lang: Language
-    category: Category
-    priority: Priority
-    resolution: str = Field(min_length=1)
+__all__ = ["Category", "EvalTicket", "Language", "Priority", "Ticket", "load_jsonl"]
 
 
 class EvalTicket(Ticket):
