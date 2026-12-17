@@ -54,3 +54,10 @@ Fijamos `C=1.0` y `CONFIDENCE_THRESHOLD=0.55` por validación interna sintética
 El macro-F1 de prioridad deshizo el empate en categoría. Con 0,55 acertamos 28/29 frente a 24/24
 con 0,60. Para `suggested_action`, `SIMILARITY_THRESHOLD=0.55` sigue siendo provisional.
 RRF desempata por coseno real de toda la unión, incluidos los casos solo BM25. El ID queda al final.
+
+## ADR-009 — Evaluación agrupada y comparación pareada
+
+Separamos la CV por escenario de la prueba curada del modelo final frente a TF-IDF.
+El bootstrap pareado conserva la dificultad de cada consulta al estimar la diferencia entre modelos.
+Usamos Hit@K, Precision@5 y MRR porque llamar recall a un acierto ocultaría los 68 relevantes.
+Reutilizamos vectores y predicciones para evitar repetir inferencia y ajustes en cada remuestreo.

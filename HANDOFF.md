@@ -57,7 +57,7 @@ Los errores comparten el contrato `{"error": {"code": "...", "message": "..."}}`
 El triaje reutiliza el vector de clasificación para recuperar similares. Del primer resultado
 híbrido se conserva el coseno calculado durante la fusión y se reutiliza su
 resolución si alcanza `SIMILARITY_THRESHOLD` (0,55 provisional). En los demás casos se aplica
-el playbook de la categoría. Queda pendiente validar este umbral con datos internos.
+el playbook de la categoría. El Ticket 7 mide su frecuencia sin ajustar el umbral.
 
 ## Mini-ticket 4b completado
 
@@ -86,6 +86,24 @@ con los 408 sintéticos agrupados por escenario bilingüe y se verificaron ambos
 RRF desempata por coseno descendente y finalmente por ID ascendente. Reutiliza los cosenos
 semánticos y consulta por ID todos los candidatos exclusivos de BM25 antes de recortar a k.
 
+## Ticket 7 completado
+
+`python scripts/evaluate.py` genera [el informe](docs/METRICS.md) y las dos figuras en
+`docs/figures/`. Ejecuta cinco pliegues externos con `train.case_id` y calibra dentro
+de cada ajuste. Después entrena desde cero con los 408 sintéticos para la evaluación
+curada y OOD. No lee ni reemplaza el artefacto de la API. Solo indexa los sintéticos.
+Usa una pasada de embeddings por archivo y 1000 remuestreos pareados de predicciones.
+Mantener `RANDOM_SEED=42`, `C=1.0` y ambos umbrales en 0.55.
+
+En las 80 consultas curadas, la diferencia de accuracy en categoría frente a TF-IDF
+fue +0.2750 (IC 95 % de +0.1250 a +0.4125). Ambos métodos acertaron 43/80 prioridades.
+Con confianza ≥ 0.55 el modelo acertó 30/31 categorías aceptadas y derivó 49 a revisión.
+El coseno del ganador híbrido llevó 47/80 al playbook. La confianza aceptó 5/12 sondas OOD.
+Mantener el conjunto curado fuera de cualquier ajuste futuro. Las sondas son exploratorias.
+
+El commit `54aa635` menciona 20 reescrituras manuales. Su diff registra 18 cambios de
+texto sin cambios de etiquetas. Las 12 sondas definitivas se guardaron en `d0f9b4b`.
+
 ## Verificación local
 
 En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
@@ -93,21 +111,25 @@ En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
 ```powershell
 ruff check .
 ruff format --check .
-pytest -m "not slow" `
-  --deselect=tests/test_data.py::test_curated_distribution_and_pairs `
-  --deselect=tests/test_data.py::test_unique_records_across_and_within_splits `
-  --deselect=tests/test_data.py::test_no_shared_five_word_phrases `
-  --deselect=tests/test_data.py::test_invalid_record_reports_line
+pytest -m "not slow"
+python scripts/evaluate.py
+```
+
+En el Ticket 7 pasaron 67 pruebas, incluidas las de datos curados y el control AST del
+dominio. Solo se excluyó la prueba lenta ES/EN. `pytest tests/test_evaluate.py` usa
+`FakeEmbedder` sin red y escribe en una carpeta temporal. La evaluación real se verificó
+con FastEmbed 0.10.0 y acceso a Hugging Face en Windows.
+
+Para reproducir el diagnóstico interno o iniciar la API desde cero, ejecutar
+
+```powershell
 python scripts/diagnose.py
 python scripts/train.py
 python scripts/seed_db.py
 uvicorn smartsupport.api.main:app --reload
 ```
 
-En 6b pasaron 53 pruebas, incluido el control AST de dominio. Se excluyeron la lenta ES/EN
-y ocho casos que leen el conjunto curado. Las cuatro exclusiones explícitas solo aplican a 6b.
 Para probar solo la API sin red ni artefacto entrenado, usar `pytest tests/test_api.py`.
-FastEmbed necesitó acceso a Hugging Face para el diagnóstico real en Windows.
 
 `seed_db.py` usa DATABASE_URL (por defecto `sqlite:///./smartsupport.db`) y conserva
 los IDs existentes. En SQLite temporal insertó 408 registros y luego cero.
@@ -115,15 +137,10 @@ Abrir <http://127.0.0.1:8000/health> y <http://127.0.0.1:8000/docs> o importar
 `docs/postman_collection.json` en Postman. Al crear un ticket se guarda `ticketId`
 para la consulta de detalle. La variable `baseUrl` apunta a http://127.0.0.1:8000.
 
-## Listo para el Ticket 7
+## Listo para el Ticket 8
 
-Implementar `scripts/evaluate.py` con los parámetros congelados en ADR-008.
-
-Reservar las 80 consultas curadas para el Ticket 7. La reescritura de 20 ejemplos y las sondas
-OOD ya constan en `54aa635`. Falta observar GitHub Actions en Ubuntu al publicar el repositorio.
-
-## Ticket 8
-
-Riesgo abierto para el Ticket 8. Durante el `docker build`, verificar que FastEmbed 0.10
-pueda cargar MiniLM sin red desde una copia local con `cache_dir` o `specific_model_path`.
-Queda por decidir qué opción usar tras esa prueba.
+Implementar la UI Streamlit con httpx solo por HTTP y un Dockerfile que permita ejecutar
+sin red. Durante el build preparar una copia local de MiniLM y verificar en el contenedor
+sin red si FastEmbed 0.10 requiere `cache_dir` o `specific_model_path`. La decisión sigue abierta.
+Falta verificar GitHub Actions en Ubuntu. Para v1.1 queda la compuerta OOD, que requiere
+datos independientes para diseñar y validar su umbral.
