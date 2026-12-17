@@ -108,3 +108,9 @@ Offline reload OK (local_files_only=True, dim=384)
   código 3 y se comprobó con `kill -0` que el proceso `sleep` ya había terminado.
 - Imagen local `smartsupport:8b` para Linux amd64 medida con `docker image inspect`
   en 1 828 157 925 bytes. Docker muestra 1,83 GB en disco y 535 MB de contenido.
+
+## ADR-012 — Búsqueda exacta para 408 tickets
+Con 358 filas y 50 consultas, la p50 en ms fue 0.0108 con NumPy, 0.0699 con KDTree y
+0.0212 con HNSW. Mantenemos `NumpyVectorStore` por exactitud y simplicidad a esta escala.
+Usamos un hilo con `threadpoolctl` y hnswlib (M=16, ef_construction=200, ef_search=64)
+solo en el [benchmark](BENCHMARK.md). Con 10 000 gaussianos en 384D, KDTree tardó 24× más que NumPy.

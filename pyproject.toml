@@ -22,7 +22,8 @@ dependencies = [
 [project.optional-dependencies]
 ui = ["streamlit>=1.35"]
 eval = ["matplotlib>=3.8", "pandas>=2.1"]
-dev = ["smartsupport[eval]", "pytest>=8", "ruff>=0.9"]
+bench = ["matplotlib>=3.8", "scipy>=1.11", "hnswlib>=0.8"]
+dev = ["smartsupport[eval]", "scipy>=1.11", "pytest>=8", "ruff>=0.9"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

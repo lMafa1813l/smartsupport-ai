@@ -52,7 +52,7 @@ Los errores comparten el contrato `{"error": {"code": "...", "message": "..."}}`
 - `GET /tickets?limit=20&offset=0` lista por ID y `GET /tickets/{id}` devuelve el detalle.
 - `GET /search?q=504&mode=hybrid&k=5` y `GET /search/compare?q=504&k=5` comparten los índices.
   Se construyen una vez con los tickets resueltos de la base. Sembrar antes de la primera
-  búsqueda o análisis. Tras cambiar los datos resueltos, reiniciar el proceso hasta el Ticket 9.
+  búsqueda o análisis. Tras cambiar los datos resueltos, reiniciar el proceso.
 
 El triaje reutiliza el vector de clasificación para recuperar similares. Del primer resultado
 híbrido se conserva el coseno calculado durante la fusión y se reutiliza su
@@ -228,3 +228,25 @@ app_port: 7860
 
 Falta verificar GitHub Actions en Ubuntu. Para v1.1 queda la compuerta OOD, que requiere
 datos independientes para diseñar y validar su umbral.
+
+## Ticket 9 completado — listo para Ticket 10
+
+El [benchmark](docs/BENCHMARK.md) compara NumPy, KDTree y HNSW con un hilo.
+Se conserva la búsqueda exacta. Reconsiderar el índice si cambia la escala del corpus.
+La referencia offline usa 358 tickets y 50 consultas disjuntas. El benchmark mide la matriz
+preparada y deja intacto el adaptador de producción. Ver ADR-012.
+
+Desde la raíz, con la caché del Ticket 8b preparada, ejecutar
+
+```powershell
+python -m pip install -e ".[dev,bench]"
+$env:FASTEMBED_CACHE_DIR = "$PWD\.venv\fastembed-8b"
+$env:HF_HUB_OFFLINE = "1"
+python scripts/benchmark_index.py
+pytest tests/test_benchmark.py
+```
+
+En Windows pasaron Ruff y 91 pruebas rápidas con hnswlib 0.8.0. En el entorno sin
+`bench` pasaron 90 y solo se omitió la prueba ANN. Para una corrida corta sin modelo usar
+`python scripts/benchmark_index.py --synthetic-only --n 200 --dimensions 8 --queries 20 --output .venv/smoke`.
+Queda verificar CI en Ubuntu. No hay decisiones pendientes del Ticket 9.
