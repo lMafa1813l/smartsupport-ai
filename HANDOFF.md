@@ -41,7 +41,7 @@ Cada resultado incluye ID, puntuación, rango desde 1 y las posiciones de origen
 Ticket 6 completado. FastAPI carga cada recurso al primer uso por proceso. Salud y documentación
 funcionan sin base ni modelo. Las consultas de lectura y búsqueda funcionan sin clasificador.
 Si falta `CLASSIFIER_MODEL_PATH` (por defecto `models/classifier.joblib`), ambos POST devuelven
-503 e indican ejecutar `python scripts/train.py`. Ese script escribe en la ruta predeterminada.
+503 e indican ejecutar `python scripts/train.py`. Ese script respeta `CLASSIFIER_MODEL_PATH`.
 Los errores comparten el contrato `{"error": {"code": "...", "message": "..."}}`.
 
 - `POST /tickets/analyze` recibe `text` y no persiste. El límite de `MAX_TICKET_TEXT_LENGTH`
@@ -154,11 +154,77 @@ En Windows con Python 3.11.4 pasaron 83 pruebas sin Streamlit ni torch, con una 
 `pytest tests/test_ui_contract.py tests/test_ui_client.py` verifica imports por AST y las
 seis rutas con MockTransport. La prueba manual con Streamlit AppTest usó HTTP simulado.
 
-## Listo para el Ticket 8b
+## Ticket 8b completado — FastEmbed offline y Docker para Hugging Face Spaces
 
-Preparar Dockerfile, entrypoint.sh y .dockerignore para ejecución sin red y comprobar
-la API con httpx desde la base. Durante el build preparar una copia local de MiniLM y verificar
-en el contenedor sin red si FastEmbed 0.10 requiere `cache_dir` o `specific_model_path`.
-La decisión sigue abierta.
+Desde la raíz del repo o desde `/app`, la siembra y el entrenamiento solo necesitan
+`data/synthetic/tickets.jsonl`. El entrenamiento y la API comparten `CLASSIFIER_MODEL_PATH`.
+La imagen instala `.[ui]` sin modo editable e incluye httpx. `data/eval/` queda fuera.
+FastEmbed 0.10.0 recarga MiniLM con `cache_dir` y `local_files_only=True`.
+No hace falta configurar `specific_model_path`. Ver
+[ADR-011](docs/DECISIONS.md#adr-011--minilm-sin-red-y-arranque-en-un-contenedor).
+
+En Windows con Python 3.11.4 pasaron Ruff y 87 pruebas rápidas. La prueba lenta ES/EN
+pasó por separado en modo offline. `pytest tests/test_adapters.py -m "not slow"` cubre
+la recarga simulada y el arranque con `FakeEmbedder` en un directorio sin `data/eval/`.
+
+Para reproducir la recarga local en una sesión nueva de PowerShell con el entorno activo,
+ejecutar primero la descarga con acceso a Hugging Face y después la prueba sin red.
+
+```powershell
+$env:FASTEMBED_CACHE_DIR = "$PWD\.venv\fastembed-8b"
+python scripts/download_model.py
+$env:FASTEMBED_LOCAL_FILES_ONLY = "true"
+$env:HF_HUB_OFFLINE = "1"
+pytest tests/test_adapters.py -m slow
+```
+
+### Prueba de Docker sin red
+
+El build necesita red para la imagen base, pip y la descarga inicial. Después, BuildKit
+aísla la siembra, el entrenamiento y la prueba de FastAPI con el paquete instalado.
+El contenedor ejecuta Uvicorn en `127.0.0.1:8000` y Streamlit en `0.0.0.0:${PORT:-7860}`.
+Al arrancar, si faltan el archivo SQLite o el clasificador, regenera cada uno por separado.
+
+En Docker Desktop para Linux amd64, el build verificó la importación desde `site-packages`,
+httpx 0.29.0, la ausencia de torch y los metadatos del clasificador. Con `--network none`
+se comprobó UID/GID 1000, la ausencia de `data/eval/` y HTTP 200 en salud, análisis y Streamlit.
+Se repitió con `PORT=7861`, `DATABASE_URL=sqlite:////app/custom/alt.db` y
+`CLASSIFIER_MODEL_PATH=/app/custom/alt.joblib`. Se sembraron 408 tickets sintéticos y se
+entrenó el clasificador sin red. Los dos arranques devolvieron cinco similares en el análisis.
+
+```powershell
+docker build --progress=plain -t smartsupport:8b .
+docker image inspect smartsupport:8b --format '{{.Size}}'
+docker run -d --rm --network none --name support-8b smartsupport:8b
+docker logs -f support-8b
+```
+
+Esperar a que el log muestre `POST /tickets/analyze` con 200 y el inicio de Streamlit.
+Con `--network none` solo hay acceso por loopback. Desde otra terminal, ejecutar
+
+```powershell
+@'
+import httpx
+api = "http://127.0.0.1:8000"
+print(httpx.get(api + "/health").raise_for_status().json())
+r = httpx.post(api + "/tickets/analyze", json={"text": "Cobro duplicado"})
+print(r.raise_for_status().json())
+print(httpx.get("http://127.0.0.1:7860/_stcore/health").raise_for_status().text)
+'@ | docker exec -i support-8b python -
+docker stop support-8b
+```
+
+### Pendiente
+
+Para publicar en Hugging Face Spaces, incluir este bloque YAML al inicio del `README.md`
+del Space. La publicación queda pendiente.
+
+```yaml
+---
+sdk: docker
+app_port: 7860
+---
+```
+
 Falta verificar GitHub Actions en Ubuntu. Para v1.1 queda la compuerta OOD, que requiere
 datos independientes para diseñar y validar su umbral.

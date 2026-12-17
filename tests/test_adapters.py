@@ -1,13 +1,17 @@
 """Adapter contracts and integration checks."""
 
 import ast
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
+from scripts import download_model
 from smartsupport.adapters.embedders import FakeEmbedder, FastEmbedEmbedder
 from smartsupport.adapters.repository import SqlTicketRepository
 from smartsupport.adapters.vector_store import NumpyVectorStore
@@ -52,7 +56,11 @@ def test_repository(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_seed_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'seed.db').as_posix()}")
-    tickets = sorted(load_jsonl(SOURCE, Ticket), key=lambda t: t.id)
+    source = tmp_path / SOURCE.relative_to(ROOT)
+    source.parent.mkdir(parents=True)
+    # A distinct corpus catches scripts that still read from the source checkout.
+    source.write_bytes(b"".join(SOURCE.read_bytes().splitlines(keepends=True)[:3]))
+    tickets = sorted(load_jsonl(source, Ticket), key=lambda t: t.id)
     for expected in (len(tickets), 0):
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts/seed_db.py")],
@@ -65,6 +73,85 @@ def test_seed_twice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         repo = SqlTicketRepository()
         assert repo.count() == len(tickets)
         assert repo.list_tickets(limit=len(tickets)) == tickets
+
+
+def test_runtime_without_eval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Import from scratch and run the build steps in a synthetic-only directory."""
+    source = tmp_path / SOURCE.relative_to(ROOT)
+    source.parent.mkdir(parents=True)
+    shutil.copyfile(SOURCE, source)
+    # A path relative to the scripts would incorrectly look under tooling/data.
+    tooling = tmp_path / "tooling"
+    shutil.copytree(
+        ROOT / "scripts", tooling / "scripts", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tooling), prepend=os.pathsep)
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///runtime.db")
+    monkeypatch.setenv("CLASSIFIER_MODEL_PATH", "artifacts/custom.joblib")
+    monkeypatch.setenv("FASTEMBED_LOCAL_FILES_ONLY", "true")
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+from fastapi.testclient import TestClient
+from smartsupport.adapters import embedders
+from smartsupport.adapters.repository import SqlTicketRepository
+embedders.FastEmbedEmbedder = lambda: embedders.FakeEmbedder(16)
+from scripts import seed_db, train
+from smartsupport.api.main import app
+
+assert seed_db.seed(SqlTicketRepository()) == 408
+train.main()
+with TestClient(app) as client:
+    assert client.get("/health").status_code == 200
+    result = client.post("/tickets/analyze", json={"text": "Cobro duplicado"})
+    assert result.status_code == 200 and result.json()["similar_tickets"]
+""",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert (tmp_path / "runtime.db").is_file()
+    assert (tmp_path / "artifacts/custom.joblib").is_file()
+    assert not (tmp_path / "data/eval").exists()
+
+
+@pytest.mark.parametrize("offline", [True, False])
+def test_fastembed_options(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, offline: bool) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("EMBEDDING_MODEL", "test-model")
+    monkeypatch.delenv("FASTEMBED_CACHE_DIR", raising=False)
+    monkeypatch.delenv("FASTEMBED_LOCAL_FILES_ONLY", raising=False)
+    if offline:
+        monkeypatch.setenv("FASTEMBED_CACHE_DIR", str(tmp_path))
+        monkeypatch.setenv("FASTEMBED_LOCAL_FILES_ONLY", "true")
+    constructor = Mock()
+    constructor.return_value.embed.return_value = [np.array([1.0])]
+    monkeypatch.setattr("fastembed.TextEmbedding", constructor)
+    embedder = FastEmbedEmbedder()
+    assert embedder.embed([]) == []
+    constructor.assert_not_called()
+    assert embedder.embed(["query"]) == [[1.0]]
+    constructor.assert_called_once_with(
+        model_name="test-model",
+        cache_dir=str(tmp_path) if offline else None,
+        local_files_only=offline,
+    )
+
+
+def test_download_fails_on_offline_reload(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("FASTEMBED_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("FASTEMBED_LOCAL_FILES_ONLY", "false")
+    online = Mock()
+    online.embed.return_value = [np.ones(4)]
+    constructor = Mock(side_effect=[online, ValueError("missing cache")])
+    monkeypatch.setattr("fastembed.TextEmbedding", constructor)
+    with pytest.raises(SystemExit, match="offline reload failed.*missing cache"):
+        download_model.main()
+    calls = constructor.call_args_list
+    assert [call.kwargs["local_files_only"] for call in calls] == [False, True]
+    assert all(call.kwargs["cache_dir"] == str(tmp_path) for call in calls)
 
 
 def test_fake_top_k() -> None:

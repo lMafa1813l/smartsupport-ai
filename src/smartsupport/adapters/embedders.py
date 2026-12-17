@@ -34,11 +34,19 @@ class FakeEmbedder:
 class FastEmbedEmbedder:
     """Load the configured model once on the first nonempty batch."""
 
+    def __init__(self, settings: Settings | None = None) -> None:
+        self._settings = settings
+
     @cached_property
     def _model(self) -> "TextEmbedding":
         from fastembed import TextEmbedding
 
-        return TextEmbedding(model_name=Settings().embedding_model)
+        settings = self._settings or Settings()
+        return TextEmbedding(
+            model_name=settings.embedding_model,
+            cache_dir=settings.fastembed_cache_dir,
+            local_files_only=settings.fastembed_local_files_only,
+        )
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """Embed texts in input order."""

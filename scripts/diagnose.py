@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,7 +20,7 @@ if __package__:
 else:
     import train
 
-PROBES = train.ROOT / "data/eval/ood_probes.jsonl"
+PROBES = Path("data/eval/ood_probes.jsonl")
 C_VALUES = (0.5, 1.0, 3.0, 10.0)
 THRESHOLDS = (0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75)
 Floats = NDArray[np.float64]
@@ -125,16 +126,21 @@ def validate(tickets: list[Ticket], embeddings: Floats, seed: int) -> float:
     return best
 
 
+def load_probes() -> list[str]:
+    """Read held-out probes only when explicitly requested."""
+    return [
+        json.loads(line)["text"]
+        for line in PROBES.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
 def report_ood(tickets: list[Ticket], embeddings: Floats, embedder: Embedder, best: float) -> None:
     """Refit on synthetic data alone. Probes only enter prediction and cosine search."""
     if not PROBES.is_file():
         print("OOD probes unavailable")
         return
-    texts = [
-        json.loads(line)["text"]
-        for line in PROBES.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    texts = load_probes()
     if not texts:
         print("No OOD probes")
         return

@@ -1,6 +1,5 @@
 """Reproduce the frozen evaluation from the repository root with python scripts/evaluate.py."""
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -34,7 +33,6 @@ else:
     import diagnose
     import train
 
-CURATED = train.ROOT / "data/eval/hand_curated_test.jsonl"
 SEED = 42
 C = 1.0
 CONFIDENCE_THRESHOLD = 0.55
@@ -44,6 +42,11 @@ CATEGORIES = get_args(Category)
 Floats = NDArray[np.float64]
 Labels = NDArray[np.str_]
 Mask = NDArray[np.bool_]
+
+
+def load_curated() -> list[EvalTicket]:
+    """Keep the curated queries exclusive to the evaluation script."""
+    return load_jsonl(Path("data/eval/hand_curated_test.jsonl"), EvalTicket)
 
 
 @dataclass(frozen=True)
@@ -521,12 +524,8 @@ def run_evaluation(embedder: Embedder, output: Path) -> None:
         else type(embedder).__name__
     )
     tickets = load_jsonl(train.SOURCE, Ticket)
-    queries = load_jsonl(CURATED, EvalTicket)
-    probes = [
-        json.loads(line)["text"]
-        for line in diagnose.PROBES.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    queries = load_curated()
+    probes = diagnose.load_probes()
 
     print(f"Embedding {len(tickets)} + {len(queries)} + {len(probes)} texts with {model_name}")
     cache = Precomputed({})
@@ -578,4 +577,4 @@ def run_evaluation(embedder: Embedder, output: Path) -> None:
 
 
 if __name__ == "__main__":
-    run_evaluation(FastEmbedEmbedder(), train.ROOT / "docs")
+    run_evaluation(FastEmbedEmbedder(), Path("docs"))

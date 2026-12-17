@@ -1,7 +1,6 @@
 """Train and save both calibrated heads using only synthetic ticket text."""
 
 from collections import Counter
-from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
@@ -9,6 +8,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 
 from smartsupport.adapters.embedders import FastEmbedEmbedder
 from smartsupport.config import Settings
+from smartsupport.data import SYNTHETIC_TICKETS as SOURCE
 from smartsupport.data import load_jsonl
 from smartsupport.domain.models import Ticket
 from smartsupport.ml.classifier import CalibratedTicketClassifier
@@ -18,9 +18,6 @@ if __package__:
 else:
     from generate_synthetic import CASES
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data/synthetic/tickets.jsonl"
-OUTPUT = ROOT / "models/classifier.joblib"
 SCENARIOS = {
     (category, resolution): f"{category}:{scenario}"
     for (category, _), cases in CASES.items()
@@ -83,7 +80,8 @@ def main() -> None:
     print("Priority:", dict(sorted(Counter(t.priority for t in tickets).items())))
     embeddings = np.asarray(FastEmbedEmbedder().embed([t.text for t in tickets]))
 
-    seed = Settings().random_seed
+    settings = Settings()
+    seed = settings.random_seed
     train, holdout = grouped_split(tickets, seed)
     print(f"Grouped sanity check (seed={seed}): train={len(train)}, holdout={len(holdout)}")
     sanity = fit_classifier([tickets[i] for i in train], embeddings[train])
@@ -92,9 +90,10 @@ def main() -> None:
     check_confidence("Priority", priority)
 
     classifier = fit_classifier(tickets, embeddings)
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    classifier.save(OUTPUT)
-    print(f"Trained on {len(tickets)} tickets. Saved {OUTPUT.relative_to(ROOT).as_posix()}")
+    output = settings.classifier_model_path
+    output.parent.mkdir(parents=True, exist_ok=True)
+    classifier.save(output)
+    print(f"Trained on {len(tickets)} tickets. Saved {output.as_posix()}")
 
 
 if __name__ == "__main__":

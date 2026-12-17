@@ -4,9 +4,7 @@ from pathlib import Path
 from random import Random
 from typing import get_args
 
-from smartsupport.data import Category, Language, Priority, Ticket
-
-OUTPUT = Path(__file__).resolve().parents[1] / "data/synthetic/tickets.jsonl"
+from smartsupport.data import SYNTHETIC_TICKETS, Category, Language, Priority, Ticket
 
 # Scenario key, symptom, optional diagnostic detail and matching support action.
 # Shared keys keep related ES/EN variants together without changing the JSONL schema.
@@ -778,7 +776,7 @@ def generate(seed: int = 42) -> list[Ticket]:
     return records
 
 
-def main(output: Path = OUTPUT, seed: int = 42) -> None:
+def main(output: Path = SYNTHETIC_TICKETS, seed: int = 42) -> None:
     """Write UTF-8 JSON lines with stable LF endings."""
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", encoding="utf-8", newline="\n") as target:

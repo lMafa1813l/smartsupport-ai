@@ -68,3 +68,43 @@ Streamlit usa httpx para que FastAPI conserve el control del modelo y la persist
 Descartamos importar servicios en la UI. Un test AST detecta esos imports sin ejecutar Streamlit.
 El extra `ui` separa Streamlit de CI y `dev` incluye `eval` para probar el informe y sus figuras.
 Conservamos httpx en la base para compartirlo entre cliente, pruebas y verificación del build.
+
+## ADR-011 — MiniLM sin red y arranque en un contenedor
+
+Instalamos `.[ui]` antes de copiar scripts, datos y UI para reutilizar la capa de dependencias.
+Descargamos MiniLM durante el build con UID 1000 para evitar depender de la red en cada arranque.
+Las rutas relativas parten del directorio de trabajo porque `__file__` puede estar en site-packages.
+Excluimos `data/eval/` de Docker y solo evaluación y diagnóstico abren sus archivos bajo demanda.
+
+### Evidencia de verificación
+
+Firma de `fastembed.TextEmbedding.__init__` obtenida con `inspect.signature` en 0.10.0
+(saltos de línea añadidos para lectura).
+
+```text
+(self, model_name: str = 'BAAI/bge-small-en-v1.5', cache_dir: str | None = None,
+ threads: int | None = None,
+ providers: collections.abc.Sequence[str | tuple[str, dict[typing.Any, typing.Any]]] | None = None,
+ cuda: bool | fastembed.common.types.Device = <Device.AUTO: 'auto'>,
+ device_ids: list[int] | None = None, lazy_load: bool = False, **kwargs: Any)
+```
+
+Con `HOME=/app` y `FASTEMBED_CACHE_DIR=/app/.cache/fastembed`, una segunda instancia usa
+`local_files_only=True` vía `**kwargs`. Se evita fijar `specific_model_path` a un snapshot.
+Salida de `python scripts/download_model.py` con FastEmbed 0.10.0 en Windows.
+
+```text
+FastEmbed: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+Offline reload OK (local_files_only=True, dim=384)
+```
+
+- Solo después de descargar activamos `FASTEMBED_LOCAL_FILES_ONLY=true` y `HF_HUB_OFFLINE=1`.
+  La siembra, el entrenamiento y TestClient usan `--network=none` para detectar accesos a la red.
+- `GET /health` solo comprueba disponibilidad. `POST /tickets/analyze` carga el clasificador,
+  MiniLM y los índices antes de iniciar Streamlit con `--client.toolbarMode minimal`.
+  En Streamlit 1.68.0 se verificaron los valores predeterminados XSRF y CORS, ambos activos.
+- `wait -n` conserva el código de error y convierte una salida inesperada con cero en uno.
+  El `trap` de INT, TERM y EXIT termina y espera a ambos hijos. En Git Bash y Linux se propagó el
+  código 3 y se comprobó con `kill -0` que el proceso `sleep` ya había terminado.
+- Imagen local `smartsupport:8b` para Linux amd64 medida con `docker image inspect`
+  en 1 828 157 925 bytes. Docker muestra 1,83 GB en disco y 535 MB de contenido.

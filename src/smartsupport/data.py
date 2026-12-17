@@ -7,7 +7,17 @@ from pydantic import ValidationError
 
 from smartsupport.domain.models import Category, Language, Priority, Ticket
 
-__all__ = ["Category", "EvalTicket", "Language", "Priority", "Ticket", "load_jsonl"]
+__all__ = [
+    "SYNTHETIC_TICKETS",
+    "Category",
+    "EvalTicket",
+    "Language",
+    "Priority",
+    "Ticket",
+    "load_jsonl",
+]
+
+SYNTHETIC_TICKETS = Path("data/synthetic/tickets.jsonl")
 
 
 class EvalTicket(Ticket):
