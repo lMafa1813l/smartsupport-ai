@@ -20,16 +20,15 @@ categoría y prioridad por separado con `sigmoid` y cinco pliegues.
 de categoría, `priority_confidence` y `needs_human_review`. Se deriva a revisión cuando
 `confidence` queda por debajo de `CONFIDENCE_THRESHOLD` (0,60 por defecto).
 
-El entrenamiento usa solo el texto de `data/synthetic/tickets.jsonl`. La clave
-(categoría, idioma, resolución) identifica 96 casos base. Con semilla 42, el chequeo
-interno usó 327 tickets para ajuste y 81 para sanidad, sin casos compartidos.
-El script imprime la distribución de confianza y luego entrena con los 408 tickets.
-La evaluación en el conjunto curado se reserva para el Ticket 7.
+El entrenamiento usa solo el texto de `data/synthetic/tickets.jsonl`. El script imprime
+la distribución de confianza en un pliegue y luego entrena con los 408 tickets.
+El mini-ticket 4b revisó la agrupación. La evaluación curada se reserva para el Ticket 7.
 
 El artefacto local `models/classifier.joblib` se regenera con `scripts/train.py` y Git lo ignora.
 Cargar solo artefactos de confianza mediante `CalibratedTicketClassifier.load` con
 `expected_embedding_model=Settings().embedding_model`. Deben coincidir el modelo y la versión
-de scikit-learn (1.9.1 en la verificación local). Se conserva el umbral guardado.
+de scikit-learn (1.9.1 en la verificación local). Se conservan el umbral y `C`.
+Los artefactos anteriores al mini-ticket 4b se cargan con `C=1.0`.
 
 Ticket 5 completado. `SearchService.from_tickets(tickets, embedder, vector_store)` construye
 ambos índices con el texto de los mismos tickets de entrenamiento o del repositorio inyectado.
@@ -60,6 +59,26 @@ híbrido puede quedar fuera del top 5 semántico. Se obtiene su coseno por ID y 
 resolución si alcanza `SIMILARITY_THRESHOLD` (0,55 provisional). En los demás casos se aplica
 el playbook de la categoría. Queda pendiente validar este umbral con datos internos.
 
+## Mini-ticket 4b completado
+
+La auditoría detectó 12 escenarios compartidos en el corte anterior, que afectaban a 53 de
+los 81 tickets de validación. Las claves del generador agrupan 96 casos en 60 escenarios
+(36 pares ES/EN y 24 casos de un idioma). `StratifiedGroupKFold` separa por escenario
+el primer pliegue de cinco y los cinco pliegues internos de cada clasificador.
+Con semilla 42 quedaron 330 tickets de 48 escenarios para ajuste y 78 de 12 para validación,
+sin escenarios compartidos. Los datos sintéticos se regeneran sin cambios.
+
+`python scripts/diagnose.py` usa FastEmbed real y compara `C` en 0,5, 1, 3 y 10 sin guardar
+el modelo. En ese único pliegue sintético, 0,5 y 1 empataron en macro-F1 de categoría
+(0,580909). Ganó 1 por macro-F1 de prioridad (0,818937). Con `C=1.0`, el umbral 0,55
+aceptó 29/78 y acertó 28/29 en categoría. El umbral vigente de 0,60 acertó 24/24.
+Estos resultados sirven para elegir parámetros y tienen incertidumbre por el tamaño del corte.
+
+El coseno de validación usa solo los 330 vecinos posibles del ajuste. Tras la comparación,
+el diagnóstico vuelve a ajustar con los 408 sintéticos para analizar las 12 sondas OOD.
+Su coseno máximo fue 0,438250 y su confianza máxima 0,702247. Las sondas quedan fuera de
+la selección. La confianza por sí sola puede aceptar mensajes ajenos al dominio.
+
 ## Verificación local
 
 En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
@@ -68,16 +87,15 @@ En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
 ruff check .
 ruff format --check .
 pytest -m "not slow"
+python scripts/diagnose.py
 python scripts/train.py
 python scripts/seed_db.py
 uvicorn smartsupport.api.main:app --reload
 ```
 
-En el Ticket 6 pasaron las 50 pruebas rápidas, incluidas las 15 de API, las ocho de búsqueda,
-las de integridad de datos y la de aislamiento AST del dominio. Solo se excluyó la prueba
-lenta ES/EN (`pytest -m slow`), que pasó en el Ticket 3. Para probar solo la API sin red ni
-artefacto entrenado, usar `pytest tests/test_api.py`.
-FastEmbed necesitó acceso a Hugging Face para el entrenamiento real en Windows.
+En el mini-ticket 4b pasaron las 60 pruebas rápidas. Se excluyó la prueba lenta ES/EN.
+Para probar solo la API sin red ni artefacto entrenado, usar `pytest tests/test_api.py`.
+FastEmbed necesitó acceso a Hugging Face para el diagnóstico real en Windows.
 
 `seed_db.py` usa DATABASE_URL (por defecto `sqlite:///./smartsupport.db`) y conserva
 los IDs existentes. En SQLite temporal insertó 408 registros y luego cero.
@@ -85,23 +103,15 @@ Abrir <http://127.0.0.1:8000/health> y <http://127.0.0.1:8000/docs> o importar
 `docs/postman_collection.json` en Postman. Al crear un ticket se guarda `ticketId`
 para la consulta de detalle. La variable `baseUrl` apunta a http://127.0.0.1:8000.
 
-## Siguiente paso
+## Pendientes antes del Ticket 7
 
-Sigue el mini-ticket 4b antes de la evaluación final (Ticket 7).
-Falta observar GitHub Actions en Ubuntu cuando se publique el repositorio.
+1. El autor debe decidir `C` y `CONFIDENCE_THRESHOLD`. Propuesta provisional `(1.0, 0.55)`.
+   Siguen vigentes `(1.0, 0.60)`. Tras la decisión, fijar ambos y regenerar el artefacto
+   con `python scripts/train.py` para incorporar los nuevos pliegues y el umbral elegido.
+2. Ajustar el desempate de RRF por coseno antes de la evaluación final.
 
-## Pendientes antes/en Ticket 7 (mini-ticket 4b)
-
-1. Imprimir `accuracy` y `macro-F1` en la validación interna agrupada para interpretar
-   la confianza media de 0.54 sobre los 81 tickets sintéticos de validación del Ticket 4.
-2. Revisar si agrupar por `(category, lang, resolution)` separa pares ES/EN del mismo caso base.
-   Agrupar sin `lang` o documentar la limitación.
-3. Elegir el umbral de abstención mediante la curva de cobertura frente a precisión en la
-   validación interna agrupada. Nunca usar `hand_curated_test.jsonl` para elegirlo.
-4. Evaluar un ajuste de la regularización `C` en la validación interna agrupada si el modelo
-   resulta subconfiado.
-5. Reescribir a mano unos 20 ejemplos de `data/eval/hand_curated_test.jsonl` antes de generar
-   las métricas finales.
+Reservar las 80 consultas curadas para el Ticket 7. La reescritura de 20 ejemplos y las sondas
+OOD ya constan en `54aa635`. Falta observar GitHub Actions en Ubuntu al publicar el repositorio.
 
 ## Ticket 8
 

@@ -81,6 +81,24 @@ def test_grouped_calibration(classifier: CalibratedTicketClassifier) -> None:
             assert set(groups[training]).isdisjoint(groups[calibration])
 
 
+def test_regularization_for_both_heads(tmp_path: Path) -> None:
+    assert CalibratedTicketClassifier().C == 1.0
+    model = CalibratedTicketClassifier(embedding_model="fake", cv=3, C=3.0).fit(
+        VECTORS, CATEGORIES, PRIORITIES, groups=GROUPS
+    )
+    for head in (model.category_head, model.priority_head):
+        assert all(fold.estimator.C == 3.0 for fold in head.calibrated_classifiers_)
+    path = tmp_path / "classifier.joblib"
+    model.save(path)
+    assert CalibratedTicketClassifier.load(path, "fake").C == 3.0
+
+
+@pytest.mark.parametrize("C", [0.0, -1.0, float("nan"), float("inf")])
+def test_invalid_regularization(C: float) -> None:
+    with pytest.raises(ValueError, match="C must be positive"):
+        CalibratedTicketClassifier(C=C)
+
+
 def test_invalid_cv() -> None:
     with pytest.raises(ValueError, match="cv=5"):
         CalibratedTicketClassifier().fit(
@@ -109,6 +127,11 @@ def test_round_trip(
     assert restored.confidence_threshold == 0.60
     for vector in VECTORS[:5]:
         assert restored.predict(vector) == classifier.predict(vector)
+
+    legacy = joblib.load(path)
+    del legacy["metadata"]["C"]
+    joblib.dump(legacy, path)
+    assert CalibratedTicketClassifier.load(path, "fake").C == 1.0
 
 
 def test_incompatible_artifact(classifier: CalibratedTicketClassifier, tmp_path: Path) -> None:

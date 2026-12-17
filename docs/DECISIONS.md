@@ -40,3 +40,10 @@ La carga perezosa mantiene `/health` operativo. Si falta el modelo, solo clasifi
 RRF ordena por posición. Para reutilizar la resolución exigimos que el coseno del primer resultado
 híbrido alcance 0,55 (provisional). En otro caso aplicamos el playbook de la categoría.
 Los tickets nuevos con `resolution=None` quedan fuera de ambos índices hasta el Ticket 9.
+
+## ADR-007 — Escenarios bilingües y diagnóstico interno
+
+Agrupamos por escenario al separar y calibrar las 36 parejas ES/EN y los 24 casos de un solo idioma.
+Solo quitar `lang` de la clave anterior mantendría 96 grupos porque las resoluciones difieren.
+Comparamos `C` por macro-F1 de categoría y desempatamos por prioridad. Las sondas OOD quedan fuera.
+En `POST /tickets`, omitir el idioma guarda `lang="es"`. El modelo clasifica solo el texto.

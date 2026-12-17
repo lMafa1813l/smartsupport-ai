@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Sequence
+from math import isfinite
 from pathlib import Path
 from typing import Self
 
@@ -28,6 +29,7 @@ class CalibratedTicketClassifier:
         seed: int | None = None,
         confidence_threshold: float | None = None,
         cv: int = 5,
+        C: float = 1.0,
     ) -> None:
         settings = Settings()
         self.embedding_model = (
@@ -44,6 +46,9 @@ class CalibratedTicketClassifier:
         if not isinstance(cv, int) or cv < 2:
             raise ValueError("cv must be an integer of at least 2")
         self.cv = cv
+        if not isfinite(C) or C <= 0:
+            raise ValueError("C must be positive and finite")
+        self.C = C
 
     def _fit_head(
         self, embeddings: ArrayLike, labels: Sequence[str], groups: Sequence[str] | None
@@ -69,7 +74,7 @@ class CalibratedTicketClassifier:
 
         return CalibratedClassifierCV(
             estimator=LogisticRegression(
-                max_iter=1000, class_weight="balanced", random_state=self.random_seed
+                C=self.C, max_iter=1000, class_weight="balanced", random_state=self.random_seed
             ),
             method="sigmoid",
             cv=cv,
@@ -125,6 +130,7 @@ class CalibratedTicketClassifier:
             "random_seed": self.random_seed,
             "confidence_threshold": self.confidence_threshold,
             "cv": self.cv,
+            "C": self.C,
         }
         joblib.dump(
             {"metadata": metadata, "category": self.category_head, "priority": self.priority_head},
@@ -150,6 +156,7 @@ class CalibratedTicketClassifier:
             seed=metadata["random_seed"],
             confidence_threshold=metadata["confidence_threshold"],
             cv=metadata["cv"],
+            C=metadata.get("C", 1.0),
         )
         classifier.category_head = artifact["category"]
         classifier.priority_head = artifact["priority"]

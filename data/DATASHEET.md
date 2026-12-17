@@ -1,6 +1,6 @@
 # Datos de SmartSupport AI
 
-Los dos conjuntos son ficticios, redactados para este proyecto sin tickets de clientes
+Los datos son ficticios, redactados para este proyecto sin tickets de clientes
 ni fuentes externas. Las resoluciones son acciones propuestas para un producto imaginario.
 No hay evidencia de que hayan resuelto incidentes reales.
 
@@ -21,8 +21,8 @@ No hay evidencia de que hayan resuelto incidentes reales.
 | synthetic/tickets.jsonl | 102 | 102 | 102 | 102 | 408 |
 | eval/hand_curated_test.jsonl | 19 | 26 | 23 | 12 | 80 |
 
-Cada línea UTF-8 con final LF contiene un objeto con identificador único `id`, mensaje
-`text`, idioma dominante `lang`, etiquetas `category` y `priority` y acción `resolution`.
+En ambos archivos de la tabla, cada línea UTF-8 con final LF contiene un objeto con `id` único,
+mensaje `text`, idioma dominante `lang`, etiquetas `category` y `priority` y acción `resolution`.
 Solo evaluación incluye el booleano `cross_lingual`. Usar `text` como consulta.
 Excluir identificadores, resoluciones y etiquetas de las entradas del clasificador.
 
@@ -41,6 +41,24 @@ rotativas para llegar a 34. El impacto expresado determina la etiqueta de cada v
 - Medium indica demora tolerable, plazo flexible o solución provisional.
 - High indica bloqueo parcial o un compromiso inminente en riesgo.
 - Critical indica interrupción general o pérdidas inmediatas de toda la operación.
+
+### Escenarios para validación interna
+
+Las 96 entradas de `CASES` del generador representan 60 escenarios. En cada categoría,
+los dos primeros síntomas de cada idioma son distintos y los seis restantes se corresponden.
+Las claves explícitas agrupan 36 pares ES/EN y dejan 24 escenarios de un solo idioma.
+Se agrupan también variantes afines, como los fallos del enlace para restablecer la clave,
+aunque los detalles difieran. Esta equivalencia se revisó manualmente.
+La combinación de categoría y resolución permite recuperar la clave sin cambiar el JSONL.
+La clave solo interviene en la separación de los pliegues.
+
+## Sondas fuera de dominio
+
+`eval/ood_probes.jsonl` contiene 12 textos curados a mano sin etiquetas, entre ellos
+saludos, preguntas ajenas a soporte y texto sin sentido. Cada línea tiene solo `text`.
+`scripts/diagnose.py` mide confianza y coseno frente a los 408 sintéticos tras comparar
+los candidatos. Se excluyen del ajuste, la calibración, la selección de parámetros y el índice.
+Son ejemplos exploratorios y no estiman la frecuencia de consultas fuera de dominio.
 
 ## Evaluación reservada
 

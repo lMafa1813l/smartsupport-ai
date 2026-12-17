@@ -13,21 +13,42 @@ from smartsupport.data import load_jsonl
 from smartsupport.domain.models import Ticket
 from smartsupport.ml.classifier import CalibratedTicketClassifier
 
+if __package__:
+    from .generate_synthetic import CASES
+else:
+    from generate_synthetic import CASES
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data/synthetic/tickets.jsonl"
 OUTPUT = ROOT / "models/classifier.joblib"
+SCENARIOS = {
+    (category, resolution): f"{category}:{scenario}"
+    for (category, _), cases in CASES.items()
+    for scenario, _, _, resolution in cases
+}
 
 
 def case_id(ticket: Ticket) -> str:
-    """The generator reuses one resolution across all impacts of a base case."""
-    return f"{ticket.category}:{ticket.lang}:{ticket.resolution}"
+    """Look up the reviewed scenario, independently of language, impact and row order."""
+    try:
+        return SCENARIOS[ticket.category, ticket.resolution]
+    except KeyError as exc:
+        raise ValueError(f"Unknown synthetic scenario for {ticket.id}") from exc
+
+
+def grouped_split(tickets: list[Ticket], seed: int) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Use the first category-stratified fold for both training checks and diagnostics."""
+    categories = [ticket.category for ticket in tickets]
+    groups = [case_id(ticket) for ticket in tickets]
+    splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed)
+    return next(splitter.split(tickets, categories, groups))
 
 
 def fit_classifier(
-    tickets: list[Ticket], embeddings: NDArray[np.float64]
+    tickets: list[Ticket], embeddings: NDArray[np.float64], *, C: float = 1.0
 ) -> CalibratedTicketClassifier:
     """Compute calibration folds within the supplied training subset."""
-    return CalibratedTicketClassifier().fit(
+    return CalibratedTicketClassifier(C=C).fit(
         embeddings,
         [ticket.category for ticket in tickets],
         [ticket.priority for ticket in tickets],
@@ -57,14 +78,13 @@ def main() -> None:
     tickets = load_jsonl(SOURCE, Ticket)
     categories = [ticket.category for ticket in tickets]
     groups = [case_id(ticket) for ticket in tickets]
-    print(f"Synthetic tickets: {len(tickets)}, base cases: {len(set(groups))}")
+    print(f"Synthetic tickets: {len(tickets)}, scenarios: {len(set(groups))}")
     print("Category:", dict(sorted(Counter(categories).items())))
     print("Priority:", dict(sorted(Counter(t.priority for t in tickets).items())))
     embeddings = np.asarray(FastEmbedEmbedder().embed([t.text for t in tickets]))
 
     seed = Settings().random_seed
-    splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed)
-    train, holdout = next(splitter.split(embeddings, categories, groups))
+    train, holdout = grouped_split(tickets, seed)
     print(f"Grouped sanity check (seed={seed}): train={len(train)}, holdout={len(holdout)}")
     sanity = fit_classifier([tickets[i] for i in train], embeddings[train])
     category, priority = sanity.predict_proba(embeddings[holdout])
