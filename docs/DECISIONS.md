@@ -47,3 +47,10 @@ Agrupamos por escenario al separar y calibrar las 36 parejas ES/EN y los 24 caso
 Solo quitar `lang` de la clave anterior mantendría 96 grupos porque las resoluciones difieren.
 Comparamos `C` por macro-F1 de categoría y desempatamos por prioridad. Las sondas OOD quedan fuera.
 En `POST /tickets`, omitir el idioma guarda `lang="es"`. El modelo clasifica solo el texto.
+
+## ADR-008 — Parámetros congelados y desempate de RRF
+
+Fijamos `C=1.0` y `CONFIDENCE_THRESHOLD=0.55` por validación interna sintética agrupada (n=78).
+El macro-F1 de prioridad deshizo el empate en categoría. Con 0,55 acertamos 28/29 frente a 24/24
+con 0,60. Para `suggested_action`, `SIMILARITY_THRESHOLD=0.55` sigue siendo provisional.
+RRF desempata por coseno real de toda la unión, incluidos los casos solo BM25. El ID queda al final.

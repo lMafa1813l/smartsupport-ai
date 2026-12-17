@@ -115,6 +115,25 @@ def test_semantic_wins_on_synonyms_without_overlap(service: SearchService) -> No
     ]
 
 
+def test_rrf_tie_uses_real_cosines_for_disjoint_top_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A zero placeholder for the BM25-only match would beat either negative cosine.
+    monkeypatch.setitem(ControlledEmbedder.vectors, "Error 504 de pasarela", [-1.0, 0.0])
+    monkeypatch.setitem(ControlledEmbedder.vectors, "Tiempo de espera agotado", [-1.0, 1.0])
+    service = SearchService.from_tickets(
+        [ticket("B", "Error 504 de pasarela"), ticket("D", "Tiempo de espera agotado")],
+        ControlledEmbedder(),
+        NumpyVectorStore(),
+    )
+    rankings = service.compare("Error 504", k=1)
+    assert [hit.ticket_id for hit in rankings["keyword"]] == ["B"]
+    assert [hit.ticket_id for hit in rankings["semantic"]] == ["D"]
+    assert reciprocal_rank_fusion([["B"], ["D"]]) == [("B", 1 / 61), ("D", 1 / 61)]
+    assert rankings["hybrid"] == [SearchHit("D", 1 / 61, 1, semantic_rank=1)]
+    hits, cosine = service.hybrid_with_cosine("Error 504", [1.0, 0.0], k=1)
+    assert hits == rankings["hybrid"]
+    assert cosine == pytest.approx(-1 / 2**0.5)
+
+
 def test_hybrid_combines_both_rankings(service: SearchService) -> None:
     rankings = service.compare("Error 504", k=3)
     assert rankings.keys() == {"keyword", "semantic", "hybrid"}

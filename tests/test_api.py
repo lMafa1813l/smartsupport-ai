@@ -91,8 +91,8 @@ def test_analyze_uses_calibration_and_cosine(client: TestClient, resources: Reso
     assert resources.repository.count() == len(TEXTS)
 
 
-@pytest.mark.parametrize("query", ["Cobro", "Cobro extra"])
-def test_playbook_uses_hybrid_winner_not_semantic_winner(client: TestClient, query: str) -> None:
+def test_playbook_uses_hybrid_winner_not_semantic_winner(client: TestClient) -> None:
+    query = "Cobro"
     rankings = client.get("/search/compare", params={"q": query, "k": 6}).json()
     semantic = rankings["semantic"]
     assert semantic[0]["score"] > 0.55
@@ -100,16 +100,26 @@ def test_playbook_uses_hybrid_winner_not_semantic_winner(client: TestClient, que
     result = client.post("/tickets/analyze", json={"text": query}).json()
     winner = result["similar_tickets"][0]
     assert winner["ticket_id"] == "T0"
-    if query == "Cobro extra":
-        assert winner["semantic_rank"] is None  # Only BM25 contributed to RRF.
     assert set(PLAYBOOKS) == set(get_args(Category))
     assert result["suggested_action"] == PLAYBOOKS[result["category"]]
+
+
+def test_analysis_reuses_resolution_of_cosine_tie_winner(client: TestClient) -> None:
+    query = "Cobro extra"
+    rankings = client.get("/search/compare", params={"q": query, "k": 5}).json()
+    assert rankings["keyword"][0]["ticket_id"] == "T0"
+    assert all(hit["ticket_id"] != "T0" for hit in rankings["semantic"])
+    assert rankings["semantic"][0]["ticket_id"] == "T4"
+    result = client.post("/tickets/analyze", json={"text": query}).json()
+    assert result["similar_tickets"] == rankings["hybrid"]
+    assert result["similar_tickets"][0]["ticket_id"] == "T4"
+    assert result["suggested_action"] == "Resolución 4"
 
 
 def test_configured_threshold_includes_equality(
     client: TestClient, resources: Resources, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    text = "Cobro extra"
+    text = "Cobro"
     vector = resources.embedder.embed([text])[0]
     _, cosine = resources.search.hybrid_with_cosine(text, vector)
     monkeypatch.setenv("SIMILARITY_THRESHOLD", str(cosine))

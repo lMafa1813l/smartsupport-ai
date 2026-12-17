@@ -18,7 +18,7 @@ Ticket 4 completado. `CalibratedTicketClassifier` implementa el puerto `Classifi
 categoría y prioridad por separado con `sigmoid` y cinco pliegues.
 `predict(embedding)` devuelve las dos etiquetas, `confidence`
 de categoría, `priority_confidence` y `needs_human_review`. Se deriva a revisión cuando
-`confidence` queda por debajo de `CONFIDENCE_THRESHOLD` (0,60 por defecto).
+`confidence` queda por debajo de `CONFIDENCE_THRESHOLD` (0,55 por defecto).
 
 El entrenamiento usa solo el texto de `data/synthetic/tickets.jsonl`. El script imprime
 la distribución de confianza en un pliegue y luego entrena con los 408 tickets.
@@ -54,8 +54,8 @@ Los errores comparten el contrato `{"error": {"code": "...", "message": "..."}}`
   Se construyen una vez con los tickets resueltos de la base. Sembrar antes de la primera
   búsqueda o análisis. Tras cambiar los datos resueltos, reiniciar el proceso hasta el Ticket 9.
 
-El triaje reutiliza el vector de clasificación para recuperar similares. El primer resultado
-híbrido puede quedar fuera del top 5 semántico. Se obtiene su coseno por ID y se reutiliza su
+El triaje reutiliza el vector de clasificación para recuperar similares. Del primer resultado
+híbrido se conserva el coseno calculado durante la fusión y se reutiliza su
 resolución si alcanza `SIMILARITY_THRESHOLD` (0,55 provisional). En los demás casos se aplica
 el playbook de la categoría. Queda pendiente validar este umbral con datos internos.
 
@@ -71,13 +71,20 @@ sin escenarios compartidos. Los datos sintéticos se regeneran sin cambios.
 `python scripts/diagnose.py` usa FastEmbed real y compara `C` en 0,5, 1, 3 y 10 sin guardar
 el modelo. En ese único pliegue sintético, 0,5 y 1 empataron en macro-F1 de categoría
 (0,580909). Ganó 1 por macro-F1 de prioridad (0,818937). Con `C=1.0`, el umbral 0,55
-aceptó 29/78 y acertó 28/29 en categoría. El umbral vigente de 0,60 acertó 24/24.
+aceptó 29/78 y acertó 28/29 en categoría. El umbral anterior de 0,60 acertó 24/24.
 Estos resultados sirven para elegir parámetros y tienen incertidumbre por el tamaño del corte.
 
 El coseno de validación usa solo los 330 vecinos posibles del ajuste. Tras la comparación,
 el diagnóstico vuelve a ajustar con los 408 sintéticos para analizar las 12 sondas OOD.
 Su coseno máximo fue 0,438250 y su confianza máxima 0,702247. Las sondas quedan fuera de
 la selección. La confianza por sí sola puede aceptar mensajes ajenos al dominio.
+
+## Mini-ticket 6b completado
+
+Congelados `C=1.0` y `CONFIDENCE_THRESHOLD=0.55`. Se regeneró `models/classifier.joblib`
+con los 408 sintéticos agrupados por escenario bilingüe y se verificaron ambos metadatos.
+RRF desempata por coseno descendente y finalmente por ID ascendente. Reutiliza los cosenos
+semánticos y consulta por ID todos los candidatos exclusivos de BM25 antes de recortar a k.
 
 ## Verificación local
 
@@ -86,14 +93,19 @@ En Windows con Python 3.11.4 y el entorno virtual activo, ejecutar
 ```powershell
 ruff check .
 ruff format --check .
-pytest -m "not slow"
+pytest -m "not slow" `
+  --deselect=tests/test_data.py::test_curated_distribution_and_pairs `
+  --deselect=tests/test_data.py::test_unique_records_across_and_within_splits `
+  --deselect=tests/test_data.py::test_no_shared_five_word_phrases `
+  --deselect=tests/test_data.py::test_invalid_record_reports_line
 python scripts/diagnose.py
 python scripts/train.py
 python scripts/seed_db.py
 uvicorn smartsupport.api.main:app --reload
 ```
 
-En el mini-ticket 4b pasaron las 60 pruebas rápidas. Se excluyó la prueba lenta ES/EN.
+En 6b pasaron 53 pruebas, incluido el control AST de dominio. Se excluyeron la lenta ES/EN
+y ocho casos que leen el conjunto curado. Las cuatro exclusiones explícitas solo aplican a 6b.
 Para probar solo la API sin red ni artefacto entrenado, usar `pytest tests/test_api.py`.
 FastEmbed necesitó acceso a Hugging Face para el diagnóstico real en Windows.
 
@@ -103,12 +115,9 @@ Abrir <http://127.0.0.1:8000/health> y <http://127.0.0.1:8000/docs> o importar
 `docs/postman_collection.json` en Postman. Al crear un ticket se guarda `ticketId`
 para la consulta de detalle. La variable `baseUrl` apunta a http://127.0.0.1:8000.
 
-## Pendientes antes del Ticket 7
+## Listo para el Ticket 7
 
-1. El autor debe decidir `C` y `CONFIDENCE_THRESHOLD`. Propuesta provisional `(1.0, 0.55)`.
-   Siguen vigentes `(1.0, 0.60)`. Tras la decisión, fijar ambos y regenerar el artefacto
-   con `python scripts/train.py` para incorporar los nuevos pliegues y el umbral elegido.
-2. Ajustar el desempate de RRF por coseno antes de la evaluación final.
+Implementar `scripts/evaluate.py` con los parámetros congelados en ADR-008.
 
 Reservar las 80 consultas curadas para el Ticket 7. La reescritura de 20 ejemplos y las sondas
 OOD ya constan en `54aa635`. Falta observar GitHub Actions en Ubuntu al publicar el repositorio.

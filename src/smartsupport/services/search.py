@@ -74,12 +74,18 @@ class SearchService:
             return self.compare(query, k)["hybrid"]
         raise ValueError(f"Unknown search mode: {mode}")
 
-    @staticmethod
-    def _hybrid(keyword: list[SearchHit], semantic: list[SearchHit], k: int) -> list[SearchHit]:
+    def _hybrid(
+        self, keyword: list[SearchHit], semantic: list[SearchHit], vector: Sequence[float], k: int
+    ) -> tuple[list[SearchHit], float | None]:
         keyword_ranks = {hit.ticket_id: hit.rank for hit in keyword}
         semantic_ranks = {hit.ticket_id: hit.rank for hit in semantic}
-        fused = reciprocal_rank_fusion([list(keyword_ranks), list(semantic_ranks)])
-        return [
+        cosines = {hit.ticket_id: hit.score for hit in semantic}
+        for ticket_id in keyword_ranks.keys() - semantic_ranks.keys():
+            cosines[ticket_id] = self._vector_store.cosine(ticket_id, vector)
+        fused = reciprocal_rank_fusion(
+            [list(keyword_ranks), list(semantic_ranks)], tie_breaker_scores=cosines
+        )
+        hits = [
             SearchHit(
                 ticket_id,
                 score,
@@ -89,21 +95,24 @@ class SearchService:
             )
             for rank, (ticket_id, score) in enumerate(fused[:k], start=1)
         ]
+        return hits, cosines[hits[0].ticket_id] if hits else None
 
     def compare(self, query: str, k: int = 5) -> dict[SearchMode, list[SearchHit]]:
         """Fuse the two visible top-k lists once, keeping RRF's offset fixed at 60."""
         keyword = self._keyword(query, k)
-        semantic = self._semantic(query, k)
+        if not query.strip() or not k:
+            return {"keyword": keyword, "semantic": [], "hybrid": []}
+        (vector,) = self._embedder.embed([query])
+        semantic = self._semantic(query, k, vector)
+        hybrid, _ = self._hybrid(keyword, semantic, vector, k)
         return {
             "keyword": keyword,
             "semantic": semantic,
-            "hybrid": self._hybrid(keyword, semantic, k),
+            "hybrid": hybrid,
         }
 
     def hybrid_with_cosine(
         self, query: str, vector: Sequence[float], k: int = 5
     ) -> tuple[list[SearchHit], float | None]:
-        """Reuse the classification vector and score the RRF winner by ID."""
-        hits = self._hybrid(self._keyword(query, k), self._semantic(query, k, vector), k)
-        cosine = self._vector_store.cosine(hits[0].ticket_id, vector) if hits else None
-        return hits, cosine
+        """Reuse the classification vector and return the RRF winner's cosine."""
+        return self._hybrid(self._keyword(query, k), self._semantic(query, k, vector), vector, k)
