@@ -61,3 +61,10 @@ Separamos la CV por escenario de la prueba curada del modelo final frente a TF-I
 El bootstrap pareado conserva la dificultad de cada consulta al estimar la diferencia entre modelos.
 Usamos Hit@K, Precision@5 y MRR porque llamar recall a un acierto ocultaría los 68 relevantes.
 Reutilizamos vectores y predicciones para evitar repetir inferencia y ajustes en cada remuestreo.
+
+## ADR-010 — Streamlit por HTTP y extras opcionales
+
+Streamlit usa httpx para que FastAPI conserve el control del modelo y la persistencia.
+Descartamos importar servicios en la UI. Un test AST detecta esos imports sin ejecutar Streamlit.
+El extra `ui` separa Streamlit de CI y `dev` incluye `eval` para probar el informe y sus figuras.
+Conservamos httpx en la base para compartirlo entre cliente, pruebas y verificación del build.

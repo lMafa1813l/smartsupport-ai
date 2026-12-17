@@ -137,10 +137,28 @@ Abrir <http://127.0.0.1:8000/health> y <http://127.0.0.1:8000/docs> o importar
 `docs/postman_collection.json` en Postman. Al crear un ticket se guarda `ticketId`
 para la consulta de detalle. La variable `baseUrl` apunta a http://127.0.0.1:8000.
 
-## Listo para el Ticket 8
+## Ticket 8a completado
 
-Implementar la UI Streamlit con httpx solo por HTTP y un Dockerfile que permita ejecutar
-sin red. Durante el build preparar una copia local de MiniLM y verificar en el contenedor
-sin red si FastEmbed 0.10 requiere `cache_dir` o `specific_model_path`. La decisión sigue abierta.
+La UI ofrece triaje con guardado explícito, comparación de tres rankings y consulta paginada
+con detalle. `ui/config.py` lee `API_BASE_URL` (por defecto `http://127.0.0.1:8000`).
+Con la API iniciada según los pasos anteriores, abrir otra terminal en la raíz y ejecutar
+
+```powershell
+python -m pip install -e ".[ui]"
+python -m streamlit run ui/app.py
+```
+
+Para reproducir CI en un entorno nuevo, instalar `python -m pip install -e ".[dev]"` y
+ejecutar Ruff y pytest como en la verificación local. `dev` incluye `eval` (matplotlib y pandas).
+En Windows con Python 3.11.4 pasaron 83 pruebas sin Streamlit ni torch, con una lenta excluida.
+`pytest tests/test_ui_contract.py tests/test_ui_client.py` verifica imports por AST y las
+seis rutas con MockTransport. La prueba manual con Streamlit AppTest usó HTTP simulado.
+
+## Listo para el Ticket 8b
+
+Preparar Dockerfile, entrypoint.sh y .dockerignore para ejecución sin red y comprobar
+la API con httpx desde la base. Durante el build preparar una copia local de MiniLM y verificar
+en el contenedor sin red si FastEmbed 0.10 requiere `cache_dir` o `specific_model_path`.
+La decisión sigue abierta.
 Falta verificar GitHub Actions en Ubuntu. Para v1.1 queda la compuerta OOD, que requiere
 datos independientes para diseñar y validar su umbral.
